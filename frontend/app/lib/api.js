@@ -14,12 +14,23 @@ export async function api(path, options = {}) {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers,
-    credentials: "include",
-    cache: "no-store"
-  });
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers,
+      credentials: "include",
+      cache: "no-store"
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new ApiError(
+        "Unable to reach the API. Check that the backend is running and CORS_ORIGIN matches this site.",
+        0
+      );
+    }
+    throw error;
+  }
   let data = null;
   if (response.status !== 204) {
     const contentType = response.headers.get("content-type") || "";
