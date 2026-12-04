@@ -31,7 +31,7 @@ services:
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Secure Notes Admin}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-seed-admin@example.test}
     ports:
-      - "4000:4000"
+      - "8089:4000"
     depends_on:
       mongo:
         condition: service_healthy
@@ -46,7 +46,7 @@ services:
       NODE_ENV: production
       PORT: 3000
     ports:
-      - "3000:3000"
+      - "8088:3000"
     depends_on:
       - backend
 
