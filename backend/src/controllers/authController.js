@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { clearAuthCookie, setAuthCookie } = require("../utils/authCookie");
 
 function issueToken(userId) {
   return jwt.sign({ sub: userId }, process.env.JWT_SECRET, {
@@ -15,6 +16,16 @@ function validPassword(password) {
 
 function validEmail(email) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function userView(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    interests: user.interests
+  };
 }
 
 async function register(req, res, next) {
@@ -34,11 +45,13 @@ async function register(req, res, next) {
       });
     }
 
-    const user = await User.create({ name: name.trim(), email: email.trim(), password });
-    return res.status(201).json({
-      token: issueToken(user.id),
-      user: { id: user.id, name: user.name, email: user.email }
+    const user = await User.create({
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      password
     });
+    setAuthCookie(res, issueToken(user.id));
+    return res.status(201).json({ user: userView(user) });
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: "An account with this email already exists" });
@@ -59,10 +72,8 @@ async function login(req, res, next) {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
-    return res.json({
-      token: issueToken(user.id),
-      user: { id: user.id, name: user.name, email: user.email }
-    });
+    setAuthCookie(res, issueToken(user.id));
+    return res.json({ user: userView(user) });
   } catch (error) {
     return next(error);
   }
@@ -70,17 +81,15 @@ async function login(req, res, next) {
 
 async function getCurrentUser(req, res, next) {
   try {
-    const user = await User.findById(req.user.sub);
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    return res.json({
-      user: { id: user.id, name: user.name, email: user.email }
-    });
+    return res.json({ user: userView(req.user) });
   } catch (error) {
     return next(error);
   }
 }
 
-module.exports = { getCurrentUser, login, register };
+function logout(req, res) {
+  clearAuthCookie(res);
+  return res.json({ message: "Signed out" });
+}
+
+module.exports = { getCurrentUser, login, logout, register, validEmail, validPassword };

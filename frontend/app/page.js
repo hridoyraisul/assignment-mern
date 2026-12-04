@@ -1,37 +1,99 @@
-const stack = [
-  "Next.js + React",
-  "Tailwind CSS",
-  "Express.js API",
-  "MongoDB + Mongoose",
-  "JWT authentication",
-  "bcrypt password hashing"
+"use client";
+
+import { useEffect, useState } from "react";
+import AuthPanel from "./components/AuthPanel";
+import AdminPanel from "./components/AdminPanel";
+import NotesPanel from "./components/NotesPanel";
+import PostsPanel from "./components/PostsPanel";
+import { api, ApiError } from "./lib/api";
+
+const tabs = [
+  { id: "notes", label: "My notes" },
+  { id: "posts", label: "Public posts" },
+  { id: "admin", label: "Administration", adminOnly: true }
 ];
 
 export default function Home() {
+  const [user, setUser] = useState(null);
+  const [activeTab, setActiveTab] = useState("notes");
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [sessionError, setSessionError] = useState("");
+
+  useEffect(() => {
+    api("/api/auth/me")
+      .then(({ user: currentUser }) => setUser(currentUser))
+      .catch((error) => {
+        if (error instanceof ApiError && error.status === 401) {
+          setUser(null);
+        } else {
+          setSessionError(error.message);
+        }
+      })
+      .finally(() => setCheckingSession(false));
+  }, []);
+
+  async function signOut() {
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+      setUser(null);
+      setActiveTab("notes");
+    } catch (error) {
+      window.alert(error.message);
+    }
+  }
+
+  if (checkingSession) {
+    return <main className="page-shell"><p className="muted">Checking your session…</p></main>;
+  }
+
+  if (sessionError) {
+    return (
+      <main className="auth-shell">
+        <section className="panel auth-panel">
+          <h1>Unable to connect</h1>
+          <p className="error-message" role="alert">{sessionError}</p>
+          <button className="button button-primary retry-button" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return <AuthPanel onAuthenticated={setUser} />;
+  }
+
+  const visibleTabs = tabs.filter((tab) => !tab.adminOnly || user.role === "admin");
+
   return (
-    <main className="flex min-h-screen items-center justify-center px-6 py-16">
-      <section className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm sm:p-12">
-        <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">
-          Project starter
-        </p>
-        <h1 className="mt-4 text-4xl font-bold tracking-tight text-slate-900">
-          Your app starts here.
-        </h1>
-        <p className="mt-4 text-lg leading-8 text-slate-600">
-          The frontend, API, database, authentication foundation, and Docker
-          setup are ready for your next instructions.
-        </p>
-        <ul className="mt-8 grid gap-3 sm:grid-cols-2">
-          {stack.map((item) => (
-            <li
-              key={item}
-              className="rounded-lg bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700"
-            >
-              {item}
-            </li>
-          ))}
-        </ul>
-      </section>
+    <main className="page-shell">
+      <header className="topbar">
+        <div>
+          <p className="eyebrow">Secure Note-Taking Application</p>
+          <h1>Welcome, {user.name}</h1>
+        </div>
+        <div className="account-actions">
+          <span className="role-badge">{user.role}</span>
+          <button className="button button-secondary" onClick={signOut}>Sign out</button>
+        </div>
+      </header>
+
+      <nav className="tabs" aria-label="Main navigation">
+        {visibleTabs.map((tab) => (
+          <button
+            className={`tab ${activeTab === tab.id ? "tab-active" : ""}`}
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {activeTab === "notes" && <NotesPanel />}
+      {activeTab === "posts" && <PostsPanel user={user} />}
+      {activeTab === "admin" && user.role === "admin" && <AdminPanel />}
     </main>
   );
 }

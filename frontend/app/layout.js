@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "MERN Starter",
-  description: "A Next.js and Express application starter."
+  title: "Secure Notes",
+  description: "A private note-taking app with public posts and role-based administration."
 };
 
 export default function RootLayout({ children }) {

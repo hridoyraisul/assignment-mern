@@ -1,15 +1,25 @@
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
 
-function authenticate(req, res, next) {
+async function authenticate(req, res, next) {
   const authorization = req.get("authorization");
   const [scheme, token] = authorization ? authorization.split(" ") : [];
+  const credential = scheme === "Bearer" && token ? token : req.cookies?.authToken;
 
-  if (scheme !== "Bearer" || !token) {
+  if (!credential) {
     return res.status(401).json({ message: "Authentication required" });
   }
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    const payload = jwt.verify(credential, process.env.JWT_SECRET);
+    if (typeof payload !== "object" || typeof payload.sub !== "string") {
+      return res.status(401).json({ message: "Invalid or expired token" });
+    }
+    const user = await User.findById(payload.sub).select("_id name email role interests");
+    if (!user) {
+      return res.status(401).json({ message: "Invalid or expired token" });
+    }
+    req.user = user;
     return next();
   } catch (error) {
     if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) {
