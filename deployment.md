@@ -1,11 +1,17 @@
 # VPS Deployment Guide
 
-This guide deploys the Secure Note-Taking Application to an Ubuntu VPS using Docker Compose, host-installed Nginx, and Let's Encrypt TLS for **`assignment.devgenus.com`**. It assumes you have sudo access and control of the domain's DNS.
+This guide deploys the Secure Note-Taking Application to an Ubuntu VPS using Docker Compose, host-installed Nginx, and Let's Encrypt TLS with separate frontend and backend hostnames:
+
+- Frontend: **`assignment-frontend.devgenus.com`**
+- Backend API: **`assignment-backend.devgenus.com`**
+
+It assumes you have sudo access and control of the domain's DNS.
 
 ## Deployment layout
 
-- Nginx accepts public HTTP/HTTPS traffic and proxies the site to the frontend.
-- Nginx forwards `/api/` requests to the Express API.
+- Nginx proxies `assignment-frontend.devgenus.com` to the Next.js frontend.
+- Nginx proxies `assignment-backend.devgenus.com` to the Express API.
+- The browser calls the API on a separate origin; the API allows the frontend origin through CORS.
 - The frontend and API are bound to loopback-only host ports.
 - MongoDB is available only on the private Docker network and persists in the `mongo_data` volume.
 
@@ -13,16 +19,18 @@ Only SSH, HTTP, and HTTPS should be reachable from the internet. Do not expose p
 
 ## 1. Point the domain to the VPS
 
-At your DNS provider, create:
+At your DNS provider, create both records and point them to the VPS public IPv4 address:
 
 | Type | Name | Value |
 | --- | --- | --- |
-| A | `assignment` | VPS public IPv4 address |
+| A | `assignment-frontend` | VPS public IPv4 address |
+| A | `assignment-backend` | VPS public IPv4 address |
 
-Add an AAAA record only if the VPS has working public IPv6 and its firewall allows HTTP and HTTPS over IPv6. Remove any stale records for this hostname. Wait for DNS to resolve to the VPS before requesting a TLS certificate:
+Add matching AAAA records only if the VPS has working public IPv6 and its firewall allows HTTP and HTTPS over IPv6. Remove any stale records for these hostnames. Wait for both DNS names to resolve to the VPS before requesting a TLS certificate:
 
 ```sh
-getent ahosts assignment.devgenus.com
+getent ahosts assignment-frontend.devgenus.com
+getent ahosts assignment-backend.devgenus.com
 ```
 
 ## 2. Prepare the VPS
@@ -82,13 +90,15 @@ Set at least these values:
 | `MONGO_ROOT_PASSWORD` | First generated random value |
 | `MONGODB_URI` | `mongodb://<username>:<same-password>@mongo:27017/mern_starter?authSource=admin` |
 | `JWT_SECRET` | Second generated random value (at least 32 characters) |
-| `CORS_ORIGIN` | `https://assignment.devgenus.com` |
-| `NEXT_PUBLIC_API_URL` | `https://assignment.devgenus.com` |
+| `CORS_ORIGIN` | `https://assignment-frontend.devgenus.com` |
+| `NEXT_PUBLIC_API_URL` | `https://assignment-backend.devgenus.com` |
 | `AUTH_COOKIE_SECURE` | `true` |
 | `SEED_ADMIN_NAME` | Your preferred admin display name |
 | `SEED_ADMIN_EMAIL` | An email address you control |
 
-`NEXT_PUBLIC_API_URL` is a build-time frontend setting. Use the origin only, without `/api`; the frontend adds `/api/...` to requests. Rebuild the frontend after changing it.
+`NEXT_PUBLIC_API_URL` is a build-time frontend setting. Set it to the backend origin only, without `/api`; the frontend adds `/api/...` to requests. `CORS_ORIGIN` must be the exact frontend origin, including `https://` and without a trailing slash. Rebuild the frontend after changing `NEXT_PUBLIC_API_URL`.
+
+The authentication cookie is issued by the backend hostname and sent with credentialed frontend requests. Keep both hostnames on HTTPS and do not add a cookie `Domain` override; the app uses a host-only, HttpOnly cookie.
 
 For production, do not leave placeholder values from `.env.example`. The `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` settings are only needed if you choose the manual `seed:admin` method in step 7. Otherwise leave them empty or remove their example values.
 
@@ -155,24 +165,29 @@ This creates one admin account with the configured email and password, without d
 
 ## 8. Configure Nginx
 
-Create `/etc/nginx/sites-available/assignment.devgenus.com`:
+Create `/etc/nginx/sites-available/secure-notes` with one server block for each hostname:
 
 ```nginx
 server {
     listen 80;
-    server_name assignment.devgenus.com;
+    server_name assignment-frontend.devgenus.com;
 
-    location /api/ {
-        proxy_pass http://127.0.0.1:4000;
+    location / {
+        proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
+}
+
+server {
+    listen 80;
+    server_name assignment-backend.devgenus.com;
 
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://127.0.0.1:4000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -185,7 +200,7 @@ server {
 Enable the site and validate the Nginx configuration:
 
 ```sh
-sudo ln -s /etc/nginx/sites-available/assignment.devgenus.com /etc/nginx/sites-enabled/assignment.devgenus.com
+sudo ln -s /etc/nginx/sites-available/secure-notes /etc/nginx/sites-enabled/secure-notes
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -194,10 +209,12 @@ If the link already exists, do not create it again. Resolve any Nginx configurat
 
 ## 9. Enable HTTPS
 
-After DNS points to this VPS and port 80 is reachable from the internet, request and install the certificate:
+After both DNS names point to this VPS and port 80 is reachable from the internet, request one certificate covering both hostnames:
 
 ```sh
-sudo certbot --nginx --redirect -d assignment.devgenus.com
+sudo certbot --nginx --redirect \
+  -d assignment-frontend.devgenus.com \
+  -d assignment-backend.devgenus.com
 ```
 
 Follow Certbot's prompts and provide a contact email. Certbot configures HTTPS and redirects HTTP to HTTPS. Verify certificate renewal:
@@ -208,13 +225,15 @@ sudo certbot renew --dry-run
 
 ## 10. Verify the deployment
 
-Check the public API health endpoint:
+Check the API through its public hostname:
 
 ```sh
-curl -fsS https://assignment.devgenus.com/api/health
+curl -fsS https://assignment-backend.devgenus.com/api/health
 ```
 
-Open [https://assignment.devgenus.com](https://assignment.devgenus.com), sign in with the admin credentials from step 7, and verify that the site loads over HTTPS. Confirm the browser stores the authentication cookie only on the secure HTTPS site.
+Open [https://assignment-frontend.devgenus.com](https://assignment-frontend.devgenus.com), sign in with the admin credentials from step 7, and verify that the site loads over HTTPS and API calls succeed. If the browser reports a CORS error, verify that `CORS_ORIGIN` exactly matches the frontend hostname and that the frontend was rebuilt with the backend hostname in `NEXT_PUBLIC_API_URL`.
+
+The frontend and backend are different origins but share the same HTTPS site (`devgenus.com`). The browser sends the backend's secure, host-only cookie on credentialed API requests; it does not need to be shared with the frontend hostname.
 
 ## Updates and operations
 
@@ -225,7 +244,7 @@ cd /opt/secure-notes
 git pull --ff-only
 docker compose up --build -d
 docker compose ps
-curl -fsS https://assignment.devgenus.com/api/health
+curl -fsS https://assignment-backend.devgenus.com/api/health
 ```
 
 After updating, confirm that both Docker port bindings in step 5 are still loopback-only.
