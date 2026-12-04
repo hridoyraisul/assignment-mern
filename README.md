@@ -2,6 +2,8 @@
 
 A full-stack note-taking application with a Next.js/Tailwind frontend, an Express REST API, MongoDB/Mongoose, JWT authentication, bcrypt password hashing, role-based access control, and Docker Compose.
 
+For end-to-end clone, local setup, seeding, and login instructions, see the [local runbook](./runbook.md).
+
 ## Project layout
 
 ```text
