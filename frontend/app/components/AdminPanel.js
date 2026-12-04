@@ -44,6 +44,9 @@ function UsersSection() {
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState({ name: "", email: "", password: "", interests: "" });
+  const [editingId, setEditingId] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
+  const [savingId, setSavingId] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -78,30 +81,46 @@ function UsersSection() {
     }
   }
 
-  async function saveUser(userId, form) {
-    const values = new FormData(form);
-    const password = values.get("password");
+  function startEditing(user) {
+    setEditingId(user.id);
+    setEditDraft({
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      interests: user.interests.join(", "),
+      password: ""
+    });
+  }
+
+  async function saveUser(userId) {
+    if (!editDraft) return;
     const changes = {
-      name: values.get("name"),
-      email: values.get("email"),
-      role: values.get("role"),
-      interests: splitInterests(values.get("interests"))
+      name: editDraft.name,
+      email: editDraft.email,
+      role: editDraft.role,
+      interests: splitInterests(editDraft.interests)
     };
-    if (password) changes.password = password;
+    if (editDraft.password) changes.password = editDraft.password;
 
     try {
+      setSavingId(userId);
+      setError("");
       await api(`/api/admin/users/${userId}`, {
         method: "PUT",
         body: JSON.stringify(changes)
       });
+      setEditingId(null);
+      setEditDraft(null);
       await load();
     } catch (requestError) {
       setError(requestError.message);
+    } finally {
+      setSavingId(null);
     }
   }
 
   async function removeUser(user) {
-    if (!window.confirm(`Remove ${user.name} and all of their notes?`)) return;
+    if (!window.confirm(`Remove ${user.name} and all of their notes and posts?`)) return;
     try {
       await api(`/api/admin/users/${user.id}`, { method: "DELETE" });
       await load();
@@ -122,34 +141,109 @@ function UsersSection() {
       </form>
       {error && <p className="error-message" role="alert">{error}</p>}
       <h3 className="spaced-heading">Users {pagination ? `(${pagination.total})` : ""}</h3>
-      <div className="card-list">
-        {items.map((user) => (
-          <form
-            className="item-card user-form"
-            key={user.id}
-            onSubmit={(event) => {
-              event.preventDefault();
-              saveUser(user.id, event.currentTarget);
-            }}
-          >
-            <div className="form-grid">
-              <label>Name<input defaultValue={user.name} maxLength={100} name="name" required /></label>
-              <label>Email<input defaultValue={user.email} name="email" required type="email" /></label>
-              <label>Role
-                <select defaultValue={user.role} name="role">
-                  <option value="user">User</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </label>
-              <label>Interests<input defaultValue={user.interests.join(", ")} name="interests" /></label>
-              <label>Reset password<input autoComplete="new-password" maxLength={72} minLength={8} name="password" placeholder="Leave blank to keep current" type="password" /></label>
-              <div className="button-row user-actions">
-                <button className="button button-primary" type="submit">Save user</button>
-                <button className="button button-danger" onClick={() => removeUser(user)} type="button">Remove</button>
-              </div>
-            </div>
-          </form>
-        ))}
+      <div className="user-table-wrap">
+        <table className="user-table">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Email</th>
+              <th scope="col">Role</th>
+              <th scope="col">Interests</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((user) => {
+              const isEditing = editingId === user.id;
+              return (
+                <tr key={user.id}>
+                  <td>
+                    {isEditing ? (
+                      <input
+                        aria-label={`Name for ${user.email}`}
+                        maxLength={100}
+                        onChange={(event) => setEditDraft({ ...editDraft, name: event.target.value })}
+                        required
+                        value={editDraft.name}
+                      />
+                    ) : user.name}
+                  </td>
+                  <td>
+                    {isEditing ? (
+                      <input
+                        aria-label={`Email for ${user.name}`}
+                        onChange={(event) => setEditDraft({ ...editDraft, email: event.target.value })}
+                        required
+                        type="email"
+                        value={editDraft.email}
+                      />
+                    ) : user.email}
+                  </td>
+                  <td>
+                    {isEditing ? (
+                      <select
+                        aria-label={`Role for ${user.name}`}
+                        onChange={(event) => setEditDraft({ ...editDraft, role: event.target.value })}
+                        value={editDraft.role}
+                      >
+                        <option value="user">User</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    ) : <span className="role-badge">{user.role}</span>}
+                  </td>
+                  <td>
+                    {isEditing ? (
+                      <input
+                        aria-label={`Interests for ${user.name}`}
+                        onChange={(event) => setEditDraft({ ...editDraft, interests: event.target.value })}
+                        value={editDraft.interests}
+                      />
+                    ) : user.interests.join(", ") || "—"}
+                  </td>
+                  <td>
+                    {isEditing ? (
+                      <div className="user-row-actions">
+                        <input
+                          aria-label={`Reset password for ${user.name}`}
+                          autoComplete="new-password"
+                          maxLength={72}
+                          minLength={8}
+                          onChange={(event) => setEditDraft({ ...editDraft, password: event.target.value })}
+                          placeholder="New password (optional)"
+                          type="password"
+                          value={editDraft.password}
+                        />
+                        <button
+                          className="button button-primary"
+                          disabled={savingId === user.id}
+                          onClick={() => saveUser(user.id)}
+                          type="button"
+                        >
+                          {savingId === user.id ? "Saving…" : "Save"}
+                        </button>
+                        <button
+                          className="button button-secondary"
+                          onClick={() => {
+                            setEditingId(null);
+                            setEditDraft(null);
+                          }}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="user-row-actions">
+                        <button className="button button-secondary" onClick={() => startEditing(user)}>Edit</button>
+                        <button className="button button-danger" onClick={() => removeUser(user)}>Remove</button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
       <Pagination pagination={pagination} onPage={setPage} />
     </div>

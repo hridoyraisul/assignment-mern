@@ -11,7 +11,7 @@ A full-stack note-taking application with a Next.js/Tailwind frontend, an Expres
 │   ├── middleware/       # JWT authentication, role checks, error handling
 │   ├── models/           # User, Note, and Post schemas and indexes
 │   ├── routes/           # REST API endpoints
-│   └── scripts/          # Initial admin account setup
+│   └── scripts/          # Admin setup and one-time demo data seed
 ├── frontend/app/         # Next.js UI and API integration
 ├── docker-compose.yml    # Frontend, API, and MongoDB services
 └── .env.example          # Docker environment variable template
@@ -26,11 +26,13 @@ A full-stack note-taking application with a Next.js/Tailwind frontend, an Expres
    docker compose up --build
    ```
 
-3. Create the initial admin from the configured credentials:
+3. Before seeding, set `SEED_ADMIN_EMAIL` in `.env` to the admin login you want (use a real email for a VPS). Run the one-time demo seeder:
 
    ```sh
-   docker compose exec backend npm run seed:admin
+   docker compose exec backend npm run seed:demo
    ```
+
+   It creates the admin account, two sample users, notes, and public posts. The command prints generated passwords once; save the output securely. A database marker prevents accidental reseeding, and credentials cannot be recovered by running it again. Set `SEED_ADMIN_EMAIL` to your preferred admin login in `.env` before running it.
 
 4. Open the frontend at [http://localhost:3000](http://localhost:3000). The API health check is at [http://localhost:4000/api/health](http://localhost:4000/api/health).
 
@@ -38,7 +40,7 @@ MongoDB data is stored in the `mongo_data` Docker volume. Stop services with `do
 
 ## Run locally
 
-Start MongoDB separately. In `backend/`, copy `.env.example` to `.env`, configure `MONGODB_URI`, then run `npm install` and `npm run dev`. In `frontend/`, copy `.env.example` to `.env.local`, then run `npm install` and `npm run dev`. Create the admin account from the backend directory with `npm run seed:admin`. The API listens on port 4000 and the frontend on port 3000.
+Start MongoDB separately. In `backend/`, copy `.env.example` to `.env`, configure `MONGODB_URI`, then run `npm install` and `npm run dev`. In `frontend/`, copy `.env.example` to `.env.local`, then run `npm install` and `npm run dev`. Run `npm run seed:demo` once from `backend/` and save the generated credentials securely. The API listens on port 4000 and the frontend on port 3000.
 
 ## API
 
@@ -61,7 +63,9 @@ All list endpoints accept `page` (default `1`) and `limit` (default `10`, maximu
 | GET | `/api/admin/users/interests` | Admin | Paginated users grouped by interest |
 | GET | `/api/health` | Public | API and database readiness |
 
-Authentication uses an HttpOnly, SameSite=Lax cookie. User registration cannot set an admin role. Create the first admin using `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the backend environment and `npm run seed:admin`; the script refuses to overwrite an existing account.
+Authentication uses an HttpOnly, SameSite=Lax cookie. User registration cannot set an admin role. `npm run seed:demo` generates and prints credentials once; it refuses to seed an existing or already-seeded database. For manual admin creation instead, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`, then use `npm run seed:admin`.
+
+The admin Users screen is a paginated table with per-row inline edit, optional password reset, and remove actions.
 
 ## Index strategy
 

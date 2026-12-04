@@ -28,6 +28,8 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Secure Notes Admin}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-seed-admin@example.test}
     ports:
       - "4000:4000"
     depends_on:

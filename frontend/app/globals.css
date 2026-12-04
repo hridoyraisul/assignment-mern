@@ -359,13 +359,53 @@ label small {
   margin-top: 12px;
 }
 
-.user-form {
-  padding: 14px;
+.user-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e5e9f0;
+  border-radius: 10px;
 }
 
-.user-actions {
-  align-self: end;
-  padding-bottom: 1px;
+.user-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 0.88rem;
+}
+
+.user-table th,
+.user-table td {
+  padding: 12px;
+  border-bottom: 1px solid #e9edf3;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.user-table th {
+  background: #f8f9fc;
+  color: #536078;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.user-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.user-row-actions {
+  display: flex;
+  min-width: 245px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.user-row-actions input {
+  flex: 1 1 180px;
+  min-width: 150px;
+  padding: 8px;
 }
 
 .interest-grid {
