@@ -67,6 +67,8 @@ All list endpoints accept `page` (default `1`) and `limit` (default `10`, maximu
 
 Authentication uses an HttpOnly, SameSite=Lax cookie. User registration cannot set an admin role. `npm run seed:demo` generates and prints credentials once; it refuses to seed an existing or already-seeded database. For manual admin creation instead, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`, then use `npm run seed:admin`.
 
+Import the [Postman collection](./postman/secure-notes-api.postman_collection.json) to exercise the API. Set its `baseUrl` and login variables before use; authentication is maintained through Postman's cookie jar.
+
 The admin Users screen is a paginated table with per-row inline edit, optional password reset, and remove actions.
 
 ## Index strategy
